@@ -1,19 +1,23 @@
-# Similar script
-You can also refer this [script](https://github.com/engineer4t/fastboot-patcher)
+# SM-A022G Fastbootd Recovery Patcher
 
+This fork is configured specifically for the Samsung Galaxy A02 **SM-A022G** running stock firmware **A022GDXS3BWH1** (Android 11, bootloader binary 3).
 
-# Patch-Recovery
-This CI service patches recovery images of Samsung to enable Fastbootd. Based on Phh's [script](https://github.com/phhusson/samsung-galaxy-a51-gsi-boot)
+**Important:** `script2.sh` checks the SHA-256 of the extracted `system/bin/recovery` executable, confirms that the A022G Fastbootd permission patch occurs exactly once, and verifies the patched executable after repacking. Other models or firmware builds are intentionally rejected. Do not remove these checks just to make another build pass.
 
-# How to use:
-- Fork this repo.
-- Extract your recovery.img.lz4 and upload recovery.img (not lz4) to [transfer.sh](https://transfer.sh/) or any other file hosting sites. Once uploaded right click on the Download button and copy the URL. Avoid Gdrive links for now as it has been causing an error in some cases. 
-- Head over to Actions tab. Click on RECOVERY -> Run workflow. Insert the copied URL in the RECOVERY URL field and Start the workflow
-- The Patching process will start
-- A Patched-Recovery.zip will be uploaded at the end of the process. Download it and extract your patched recovery image. The Image will already also be repacked to .tar for flashing directly through Odin
-![](https://s3.bmp.ovh/imgs/2022/04/19/91ef3a3ee9255e9c.png)
-- Flash vbmeta_disabled_r if needed
+## Build instructions
 
-# Credits
-- [Phhusson](https://github.com/phhusson) Without his script nothing would be possible at the first place
-- [James Nguyen](https://github.com/thongass000) Helping me in simplifying the scripts and tweaking it
+1. Extract `recovery.img` from the AP package for **A022GDXS3BWH1**. Do not use a recovery from SM-A022M, SM-A022F, or another firmware build.
+2. Upload that exact `recovery.img` to a file host that provides a direct download URL.
+3. Open the **Actions** tab, select **RECOVERY**, choose **Run workflow**, and paste the direct URL into `RECOVERY_URL`.
+4. Download the artifact only if the job completes successfully and its logs show:
+   - `Stock executable SHA256 verified`
+   - `Patched executable SHA256 verified`
+   - `FINAL IMAGE VERIFIED`
+5. The workflow packages the verified patched recovery as `fastbootd-recovery.tar.md5` for Odin.
+
+A successful GitHub upload alone is not proof that a recovery is compatible or boots Fastbootd. This workflow builds a recovery image; it does not install a ROM or flash the phone.
+
+## Credits
+
+- [Phhusson](https://github.com/phhusson) — original Samsung Fastbootd recovery patching work.
+- [James Nguyen](https://github.com/thongass000) — earlier script simplification and improvements.
