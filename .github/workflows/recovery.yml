@@ -1,5 +1,5 @@
 
-name: RECOVERY
+name: RECOVERY-V2
 
 on:
   workflow_dispatch:
@@ -56,13 +56,13 @@ jobs:
           mkdir -p output
           cp recovery-patched.img output/recovery.img
           cd output
-          tar -cf fastbootd-recovery.tar recovery.img
-          md5sum -t fastbootd-recovery.tar >> fastbootd-recovery.tar
-          mv fastbootd-recovery.tar fastbootd-recovery.tar.md5
+          tar -cf fastbootd-recovery-v2.tar recovery.img
+          md5sum -t fastbootd-recovery-v2.tar >> fastbootd-recovery-v2.tar
+          mv fastbootd-recovery-v2.tar fastbootd-recovery-v2.tar.md5
 
       - name: Upload Recovery
         uses: actions/upload-artifact@v4
         with:
-          path: output/fastbootd-recovery.tar.md5
-          name: recovery-fastboot
+          path: output/fastbootd-recovery-v2.tar.md5
+          name: recovery-fastboot-v2
           if-no-files-found: error
