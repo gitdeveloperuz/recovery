@@ -5,15 +5,15 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 WORK="$ROOT/unpack"
 RECOVERY_BIN="$WORK/system/bin/recovery"
 
-# This patch is for the exact SM-A022G / A022GDXS3BWH1 recovery binary.
-# GetFastbootdPermission() is a 32-bit ARM function. Its final return copies
-# r5 into r0. Force the boolean result to 1 (true) by changing mov r0,r5
-# to movs r0,#1. The 16-byte context below is unique in this binary.
+# Experimental V2 patch for the exact SM-A022G / A022GDXS3BWH1 recovery binary.
+# V1 changed MOV r0,r5 to MOVS r0,#1 but left the preceding BNE branch intact.
+# That branch could skip the forced result. V2 neutralizes that BNE with Thumb
+# NOP (00bf), then sets r0=1 (0120), retaining the function's normal epilogue.
+# This is an experimental test build, not proof of on-device Fastbootd support.
 EXPECTED_STOCK_RECOVERY_SHA256="004d0a122ed1f5579b1398e048cf386d14347608ca37a45266ccd6d9b4b08658"
-EXPECTED_PATCHED_RECOVERY_SHA256="b22362057ce529953defce22ffb35fc0ce9d8af6a6a050ab33c14ad6c43dc3e0"
 PATCH_OFFSET="0x34098"
 PATCH_FROM="069824f032ec30680799401a03d12846"
-PATCH_TO="069824f032ec30680799401a03d10120"
+PATCH_TO="069824f032ec30680799401a00bf0120"
 
 command -v python3 >/dev/null 2>&1 || {
   echo "ERROR: python3 is required." >&2
@@ -75,24 +75,20 @@ PY
 echo "Applying the A022G Fastbootd permission patch..."
 "$ROOT/magiskboot" hexpatch "$RECOVERY_BIN" "$PATCH_FROM" "$PATCH_TO" | tee "$ROOT/fastbootd-hexpatch.log"
 
-python3 - "$RECOVERY_BIN" "$PATCH_FROM" "$PATCH_TO" "$EXPECTED_PATCHED_RECOVERY_SHA256" "$PATCH_OFFSET" <<'PY'
+python3 - "$RECOVERY_BIN" "$PATCH_FROM" "$PATCH_TO" "$PATCH_OFFSET" "$ROOT/patched-executable.sha256" <<'PY'
 import hashlib, pathlib, sys
 path = pathlib.Path(sys.argv[1])
-before, after, expected_hash, expected_offset = sys.argv[2:]
+before, after, expected_offset, hash_file = sys.argv[2:]
 data = path.read_bytes()
 old = bytes.fromhex(before)
 new = bytes.fromhex(after)
 actual_hash = hashlib.sha256(data).hexdigest()
 positions = [i for i in range(len(data)) if data.startswith(new, i)]
 if old in data or len(positions) != 1 or f"0x{positions[0]:x}".lower() != expected_offset.lower():
-    raise SystemExit("ERROR: Post-patch verification failed.")
-if actual_hash != expected_hash:
-    raise SystemExit(
-        "ERROR: Patched executable hash mismatch.\n"
-        f"Expected: {expected_hash}\nActual:   {actual_hash}"
-    )
-print(f"Patched executable SHA256 verified: {actual_hash}")
-print(f"Patched return instruction verified at {expected_offset}")
+    raise SystemExit("ERROR: V2 post-patch bytes/offset verification failed.")
+pathlib.Path(hash_file).write_text(actual_hash + "\n", encoding="ascii")
+print(f"V2 patched executable SHA256: {actual_hash}")
+print(f"V2 NOP + MOVS instructions verified at {expected_offset}")
 PY
 
 cd "$WORK"
@@ -110,19 +106,20 @@ cd "$ROOT/verify"
 "$ROOT/magiskboot" unpack "$ROOT/recovery-patched.img"
 "$ROOT/magiskboot" cpio ramdisk.cpio extract
 
-python3 - "$ROOT/verify/system/bin/recovery" "$EXPECTED_PATCHED_RECOVERY_SHA256" "$PATCH_TO" "$PATCH_OFFSET" <<'PY'
+python3 - "$ROOT/verify/system/bin/recovery" "$PATCH_TO" "$PATCH_OFFSET" "$ROOT/patched-executable.sha256" <<'PY'
 import hashlib, pathlib, sys
 path = pathlib.Path(sys.argv[1])
-expected_hash, patch_hex, expected_offset = sys.argv[2:]
+patch_hex, expected_offset, hash_file = sys.argv[2:]
 data = path.read_bytes()
 actual_hash = hashlib.sha256(data).hexdigest()
+expected_hash = pathlib.Path(hash_file).read_text(encoding="ascii").strip()
 pattern = bytes.fromhex(patch_hex)
 positions = [i for i in range(len(data)) if data.startswith(pattern, i)]
 if actual_hash != expected_hash or len(positions) != 1 or f"0x{positions[0]:x}".lower() != expected_offset.lower():
-    raise SystemExit("ERROR: Repacked recovery failed verification. Do not flash it.")
-print("FINAL IMAGE VERIFIED")
+    raise SystemExit("ERROR: Repacked V2 recovery failed verification. Do not flash it.")
+print("FINAL V2 IMAGE VERIFIED")
 print(f"system/bin/recovery SHA256: {actual_hash}")
-print(f"Fastbootd permission patch present at {expected_offset}")
+print(f"V2 Fastbootd patch present at {expected_offset}")
 PY
 
 echo "SUCCESS: verified Fastbootd recovery image: $ROOT/recovery-patched.img"
